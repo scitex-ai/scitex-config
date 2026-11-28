@@ -34,7 +34,7 @@
 |---|---------|----------|
 | 1 | **Config values come from many sources** (CLI flags, YAML files, env vars, hard-coded defaults) and ad-hoc precedence rules drift between scripts. | **`PriorityConfig.resolve()`** enforces a single `direct → yaml → env → default` cascade with a resolution log. |
 | 2 | **Runtime directories** (cache, logs, sessions) get hardcoded to `~/.cache/<pkg>/` and ignore the user's `$SCITEX_DIR`. | `get_paths()` / `ScitexPaths` roots directories at **$SCITEX_DIR**; `_ecosystem.local_state.runtime_path()` resolves per-package `<pkg>/runtime/` paths canonically. |
-| 3 | **`.env` loading** is reinvented per project (cwd-only, no walk-up, silent override of process env). | **`load_dotenv(walk_up=True)`** walks parents to `$HOME`, never overrides existing process env, and returns a boolean status. |
+| 3 | **`.env` loading** is reinvented per project (cwd-only, no walk-up, silent override of process env). | **`read_dotenv(walk_up=True)`** walks parents to `$HOME` and returns a dict without touching `os.environ`; **`load_dotenv(keys=[...])`** is the explicit opt-in that exports only the named keys and never overrides existing process env. Importing the package reads no `.env`. |
 
 ## Quick Start
 
@@ -90,7 +90,8 @@ flowchart LR
     SRC[direct / dictionary / env / default] --> PC[PriorityConfig.resolve]
     PC --> VAL[resolved value]
     PC --> LOG[resolution log]
-    ENV[.env files] --> OSenv[os.environ]
+    ENV[.env files] -->|read_dotenv: dict| SC
+    ENV -.->|explicit load_dotenv keys| OSenv[os.environ]
     OSenv --> PC
     YAML[default.yaml or explicit YAML] --> SC[ScitexConfig]
     SC --> VAL

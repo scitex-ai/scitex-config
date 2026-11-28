@@ -15,13 +15,14 @@ Functionalities
 IO
 --
 - Reads: YAML files (default `src/scitex_config/default.yaml` or user-supplied path),
-  `os.environ` for `${VAR}` expansion.
-- Writes: none (read-only resolver).
+  `os.environ` (plus an optional caller-supplied ``env`` mapping) for `${VAR}`
+  expansion. No `.env` file is read implicitly.
+- Writes: none (read-only resolver; `os.environ` is never modified).
 
 Dependencies
 ------------
 - stdlib (`os`, `re`, `pathlib`, `typing`).
-- Sibling module `._PriorityConfig` (`PriorityConfig`, `load_dotenv`).
+- Sibling module `._PriorityConfig` (`PriorityConfig`).
 - External: `PyYAML`.
 
 Usage
@@ -36,17 +37,21 @@ Usage
 
     # Resolve values with precedence
     log_level = config.resolve("logging.level", default="INFO")
+
+    # Opt in to a .env file without exporting it to os.environ
+    from scitex_config import read_dotenv
+    config = ScitexConfig(env=read_dotenv())
 """
 
 import os
 import re
 from pathlib import Path
-from typing import Any, Optional, Type, Union
+from typing import Any, Mapping, Optional, Type, Union
 
-from ._PriorityConfig import PriorityConfig, load_dotenv
+from ._PriorityConfig import PriorityConfig
 
 
-def load_yaml(path: Path) -> dict:
+def load_yaml(path: Path, env: Optional[Mapping[str, str]] = None) -> dict:
     """Load YAML file with environment variable substitution.
 
     Supports ${VAR:-default} syntax for environment variable expansion.
@@ -55,6 +60,9 @@ def load_yaml(path: Path) -> dict:
     ----------
     path : Path
         Path to YAML file
+    env : Mapping, optional
+        Extra variables consulted after ``os.environ`` (process env wins),
+        e.g. ``read_dotenv()``. Never written to ``os.environ``.
 
     Returns
     -------
@@ -68,6 +76,14 @@ def load_yaml(path: Path) -> dict:
             "PyYAML required for YAML config. Install with: pip install pyyaml"
         )
 
+    extra = dict(env or {})
+
+    def _lookup(name: str, default: Optional[str] = None) -> Optional[str]:
+        value = os.environ.get(name)
+        if value is None:
+            value = extra.get(name, default)
+        return value
+
     try:
         with open(path) as f:
             content = f.read()
@@ -77,9 +93,9 @@ def load_yaml(path: Path) -> dict:
             env_expr = match.group(1)
             if ":-" in env_expr:
                 var_name, default_value = env_expr.split(":-", 1)
-                value = os.getenv(var_name, default_value.strip('"'))
+                value = _lookup(var_name, default_value.strip('"'))
             else:
-                value = os.getenv(env_expr)
+                value = _lookup(env_expr)
 
             # Handle special values
             if value in ["true", "false"]:
@@ -117,6 +133,7 @@ class ScitexConfig:
         self,
         config_path: Optional[Union[str, Path]] = None,
         env_prefix: str = "SCITEX_",
+        env: Optional[Mapping[str, str]] = None,
     ):
         """Initialize ScitexConfig.
 
@@ -126,18 +143,22 @@ class ScitexConfig:
             Path to custom YAML config file. If None, uses default.yaml.
         env_prefix : str
             Prefix for environment variables (default: ``SCITEX_``).
+        env : Mapping, optional
+            Explicit extra environment layer consulted after ``os.environ``
+            (process env wins), e.g. ``read_dotenv()``. Since 0.4.0 no
+            ``.env`` file is read implicitly and ``os.environ`` is never
+            modified.
         """
-        # Load .env file first
-        load_dotenv()
+        self._env = dict(env or {})
 
         # Load YAML configuration
         if config_path and Path(config_path).exists():
-            self._config_data = load_yaml(Path(config_path))
+            self._config_data = load_yaml(Path(config_path), env=self._env)
             self._config_path = Path(config_path)
         else:
             default_path = Path(__file__).parent / "default.yaml"
             if default_path.exists():
-                self._config_data = load_yaml(default_path)
+                self._config_data = load_yaml(default_path, env=self._env)
             else:
                 self._config_data = {}
             self._config_path = default_path
@@ -237,7 +258,7 @@ class ScitexConfig:
         # Then check environment variable
         normalized_key = key.replace(".", "_")
         env_key = f"SCITEX_{normalized_key.upper()}"
-        env_val = os.getenv(env_key)
+        env_val = os.environ.get(env_key) or self._env.get(env_key)
         if env_val:
             return self._convert_type(env_val, type)
 
