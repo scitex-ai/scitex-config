@@ -331,3 +331,75 @@ def test_runtime_path_with_no_parts_returns_runtime_dir(isolated_home: Path) -> 
     rt = local_state.runtime_path("hpc")
     # Assert
     assert rt == isolated_home / "hpc" / "runtime"
+
+
+def test_runtime_path_creates_target_of_dangling_package_symlink(
+    isolated_home: Path, tmp_path: Path
+) -> None:
+    """`<SCITEX_DIR>/<pkg>` may be a symlink to relocated state whose
+    target does not exist yet; runtime_path must materialise the target
+    instead of raising FileExistsError on the link name."""
+    # Arrange
+    target = tmp_path / "state" / "hpc"
+    isolated_home.mkdir(parents=True, exist_ok=True)
+    (isolated_home / "hpc").symlink_to(target)
+    # Act
+    local_state.runtime_path("hpc", "token.json")
+    # Assert
+    assert (target / "runtime" / ".gitkeep").is_file()
+
+
+def test_runtime_path_through_dangling_symlink_returns_unresolved_path(
+    isolated_home: Path, tmp_path: Path
+) -> None:
+    """The caller-facing path keeps the symlinked spelling."""
+    # Arrange
+    isolated_home.mkdir(parents=True, exist_ok=True)
+    (isolated_home / "hpc").symlink_to(tmp_path / "state" / "hpc")
+    # Act
+    rt = local_state.runtime_path("hpc", "token.json")
+    # Assert
+    assert rt == isolated_home / "hpc" / "runtime" / "token.json"
+
+
+def test_runtime_path_creates_target_of_dangling_root_symlink(
+    isolated_home: Path, tmp_path: Path
+) -> None:
+    """A dangling symlink higher up (the SCITEX_DIR root itself) is
+    followed the same way."""
+    # Arrange
+    target = tmp_path / "relocated-root"
+    isolated_home.symlink_to(target)
+    # Act
+    local_state.runtime_path("hpc")
+    # Assert
+    assert (target / "hpc" / "runtime" / "README.md").is_file()
+
+
+def test_runtime_path_raises_when_package_path_is_a_regular_file(
+    isolated_home: Path,
+) -> None:
+    """A real conflict (a file where the directory belongs) is not
+    swallowed."""
+    # Arrange
+    isolated_home.mkdir(parents=True, exist_ok=True)
+    (isolated_home / "hpc").write_text("not a directory\n")
+    # Act
+    # Assert
+    with pytest.raises((FileExistsError, NotADirectoryError)):
+        local_state.runtime_path("hpc")
+
+
+def test_runtime_path_raises_when_symlink_points_at_a_file(
+    isolated_home: Path, tmp_path: Path
+) -> None:
+    """A symlink resolving to a regular file is a real conflict too."""
+    # Arrange
+    blocker = tmp_path / "blocker.txt"
+    blocker.write_text("x\n")
+    isolated_home.mkdir(parents=True, exist_ok=True)
+    (isolated_home / "hpc").symlink_to(blocker)
+    # Act
+    # Assert
+    with pytest.raises((FileExistsError, NotADirectoryError)):
+        local_state.runtime_path("hpc")
