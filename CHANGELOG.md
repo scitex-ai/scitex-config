@@ -7,6 +7,16 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-11-28
+
+### Fixed
+
+- `local_state.runtime_path()` no longer raises `FileExistsError` when a
+  component of the state path is a symlink whose target does not exist yet
+  (e.g. `~/.scitex/cloud -> ~/.scitex-state/cloud`). It creates the link's
+  target, so the link works afterwards. A regular file or a link to a file in
+  the directory's place still raises.
+
 ## [0.4.0] - 2026-11-28
 
 ### Behaviour change: no `.env` is loaded implicitly (security, #47)
