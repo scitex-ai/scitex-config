@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# Timestamp: "2025-12-09 (ywatanabe)"
-# File: /home/ywatanabe/proj/scitex-code/src/scitex/config/PriorityConfig.py
+# Timestamp: "2026-11-28 (ywatanabe)"
+# File: ./src/scitex_config/_PriorityConfig.py
 
 
 """
@@ -10,17 +10,20 @@ Priority-based configuration resolver.
 Functionalities
 ---------------
 - `PriorityConfig.resolve()` — precedence cascade `direct → config_dict → env → default`.
-- `load_dotenv()` — load `.env` file(s) into `os.environ` (cwd / $HOME / walk-up modes).
-- `get_scitex_dir()` — resolve `$SCITEX_DIR` (direct → env → `~/.scitex`).
+- `read_dotenv()` — parse `.env` file(s) into a returned mapping; never touches `os.environ`.
+- `load_dotenv()` — explicit opt-in: copy the named keys of a `.env` mapping into `os.environ`.
+- `get_scitex_dir()` — resolve `$SCITEX_DIR` (direct → env → `.env` → `~/.scitex`).
 
 IO
 --
 - Reads: process env, `.env` files (cwd, `$HOME`, walk-up parents), config dicts.
-- Writes: `os.environ` (only keys not already set — process env wins).
+  Nothing is read at import time.
+- Writes: `os.environ` only inside an explicit `load_dotenv()` call (only keys
+  not already set — process env wins).
 
 Dependencies
 ------------
-- stdlib (`os`, `pathlib`, `typing`) + `scitex-logging`.
+- stdlib (`os`, `pathlib`, `typing`, `warnings`) + `scitex-logging`.
 
 Based on priority-config by ywatanabe (https://github.com/ywatanabe1989/priority-config),
 incorporated into scitex for self-contained configuration management. Config-dict
@@ -29,95 +32,29 @@ the Scholar module's CascadeConfig pattern.
 """
 
 import os
+import warnings
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Type, Union
+from typing import Any, Dict, Iterable, List, Optional, Type, Union
 
 from ._env_loader import parse_src_file
 
 
-def _parse_dotenv_file(path: Path) -> bool:
-    """Parse a single .env file and merge into os.environ.
-
-    Line/value parsing (``export`` prefix, quote stripping, ``$VAR`` expansion)
-    is delegated to :func:`scitex_config._env_loader.parse_src_file` so the
-    ``.env`` and ``.src`` surfaces share one canonical parser.
-
-    Existing env vars are preserved (not overridden) — process env wins
-    over .env file contents.
-
-    Returns
-    -------
-    bool
-        True if the file was successfully read and parsed, False on error.
-    """
-    if not (path.exists() and path.is_file()):
-        return False
-    try:
-        parsed = parse_src_file(path)
-        for key, value in parsed.items():
-            # Only set if not already in environment (env takes precedence)
-            if key not in os.environ:
-                os.environ[key] = value
-        return True
-    except Exception:
-        return False
-
-
-def load_dotenv(
-    dotenv_path: Optional[str] = None,
-    *,
+def _find_dotenv_files(
     walk_up: bool = False,
     stop_at: Optional[Union[str, Path]] = None,
-) -> bool:
-    """Load environment variables from .env file(s).
+) -> List[Path]:
+    """Return the ``.env`` files a search would use, closest first.
 
-    Default behavior (``walk_up=False``, backward compatible):
-        Searches for .env file in the following order, loading the first match:
-        1. Explicit ``dotenv_path`` if provided
-        2. Current working directory (``cwd/.env``)
-        3. User home directory (``$HOME/.env``)
-
-    Parent-walking behavior (``walk_up=True``, opt-in):
-        Walks parent directories starting from ``cwd``, looking for ``.env``
-        at each level. Stops when reaching ``stop_at`` (or ``$HOME`` if not
-        given) or the filesystem root. **All** ``.env`` files found are loaded,
-        with the most-distant parent loaded first so that closer-to-cwd values
-        take precedence (closer .env wins). An existing process env var is
-        never overridden by any .env (process env > closest .env > ... > root .env).
-
-        Note: ``walk_up=True`` is ignored if ``dotenv_path`` is explicitly given.
-
-    Parameters
-    ----------
-    dotenv_path : str, optional
-        Path to .env file. If None, searches default locations.
-    walk_up : bool, optional
-        If True (and ``dotenv_path`` not given), walk parent dirs from cwd.
-        Default False for backward compatibility — new callers should pass True.
-    stop_at : str or Path, optional
-        Directory at which to stop the upward walk (inclusive — its ``.env``
-        is considered). If None, stops at ``$HOME`` (or filesystem root if
-        ``$HOME`` is not a parent of cwd). Only used when ``walk_up=True``.
-
-    Returns
-    -------
-    bool
-        True if at least one .env file was found and loaded, False otherwise.
+    ``walk_up=False``: the first existing of ``cwd/.env`` and ``$HOME/.env``.
+    ``walk_up=True``: every ``.env`` from ``cwd`` up to ``stop_at`` (default
+    ``$HOME``; inclusive) or the filesystem root.
     """
-    if dotenv_path:
-        path = Path(dotenv_path)
-        if path.exists() and path.is_file():
-            return _parse_dotenv_file(path)
-        return False
-
     if not walk_up:
-        # Legacy behavior: try cwd then $HOME, first hit wins.
         for path in (Path.cwd() / ".env", Path.home() / ".env"):
-            if path.exists() and path.is_file():
-                return _parse_dotenv_file(path)
-        return False
+            if path.is_file():
+                return [path]
+        return []
 
-    # walk_up=True: collect .env files from cwd up through parents.
     cwd = Path.cwd().resolve()
     home = Path.home().resolve()
     stop_dir = Path(stop_at).expanduser().resolve() if stop_at is not None else home
@@ -132,37 +69,134 @@ def load_dotenv(
         visited.add(resolved)
 
         candidate = current / ".env"
-        if candidate.exists() and candidate.is_file():
+        if candidate.is_file():
             collected.append(candidate)
 
-        # Stop condition: reached the configured stop directory.
         if resolved == stop_dir:
             break
 
         parent = current.parent
         if parent == current:
-            # Filesystem root reached.
             break
         current = parent
+    return collected
 
-    if not collected:
+
+def _explicit_dotenv_file(dotenv_path: Union[str, Path]) -> Path:
+    """Validate an explicitly named ``.env`` path; fail loudly when unusable."""
+    path = Path(dotenv_path).expanduser()
+    if not path.exists():
+        raise FileNotFoundError(f"dotenv file not found: {path}")
+    if not path.is_file():
+        raise IsADirectoryError(f"dotenv path is not a regular file: {path}")
+    return path
+
+
+def read_dotenv(
+    dotenv_path: Optional[Union[str, Path]] = None,
+    *,
+    walk_up: bool = False,
+    stop_at: Optional[Union[str, Path]] = None,
+) -> Dict[str, str]:
+    """Parse ``.env`` file(s) and return their variables as a new dict.
+
+    Pure read: ``os.environ`` is never modified. Use this to look values up
+    without exporting them to the process or its subprocesses.
+
+    Search order is the same as :func:`load_dotenv`:
+
+    - ``dotenv_path`` given: that file only. A missing path or a directory
+      raises (``FileNotFoundError`` / ``IsADirectoryError``).
+    - ``walk_up=False`` (default): the first existing of ``cwd/.env`` and
+      ``$HOME/.env``.
+    - ``walk_up=True``: every ``.env`` from ``cwd`` up to ``stop_at``
+      (default ``$HOME``, inclusive); for a key defined in several files the
+      file closest to ``cwd`` wins.
+
+    Returns
+    -------
+    dict
+        ``{name: value}``; empty when the search found no file.
+    """
+    if dotenv_path is not None:
+        return dict(parse_src_file(_explicit_dotenv_file(dotenv_path)))
+
+    merged: Dict[str, str] = {}
+    # Closest file first; keep the first value seen so the closest .env wins.
+    for path in _find_dotenv_files(walk_up=walk_up, stop_at=stop_at):
+        for key, value in parse_src_file(path).items():
+            merged.setdefault(key, value)
+    return merged
+
+
+def load_dotenv(
+    dotenv_path: Optional[Union[str, Path]] = None,
+    *,
+    walk_up: bool = False,
+    stop_at: Optional[Union[str, Path]] = None,
+    keys: Optional[Iterable[str]] = None,
+) -> bool:
+    """Explicitly export ``.env`` variables into ``os.environ``.
+
+    This is the only function in the package that writes ``.env`` content
+    into the process environment, and nothing in the package calls it
+    implicitly (since 0.4.0 importing the package or constructing its objects
+    never does). Values written here are inherited by every subprocess, so
+    name the variables you need with ``keys``.
+
+    Precedence: an existing process env var is never overridden
+    (process env > closest .env > ... > farthest .env).
+
+    Parameters
+    ----------
+    dotenv_path : str or Path, optional
+        Explicit file. A missing path or a directory raises.
+    walk_up : bool, optional
+        Walk parent dirs from cwd (see :func:`read_dotenv`). Ignored when
+        ``dotenv_path`` is given.
+    stop_at : str or Path, optional
+        Inclusive stop directory for the walk (default ``$HOME``).
+    keys : iterable of str, optional
+        Variables to export. Keys absent from the file(s) are skipped.
+        ``None`` exports every variable and emits a ``DeprecationWarning``;
+        pass the names explicitly.
+
+    Returns
+    -------
+    bool
+        True if at least one ``.env`` file was found and parsed, False when
+        a search (no ``dotenv_path``) found none.
+    """
+    if dotenv_path is None and not _find_dotenv_files(walk_up=walk_up, stop_at=stop_at):
         return False
+    mapping = read_dotenv(dotenv_path, walk_up=walk_up, stop_at=stop_at)
 
-    # `collected` is in cwd→root order (closest first). Load in that order:
-    # `_parse_dotenv_file` skips keys already in os.environ, so the closest
-    # .env wins for any shared key. Process env (set before this call) wins
-    # over all .env files.
-    loaded_any = False
-    for path in collected:
-        if _parse_dotenv_file(path):
-            loaded_any = True
-    return loaded_any
+    if keys is None:
+        warnings.warn(
+            "load_dotenv() without keys= exports every .env variable (including "
+            "credentials) to os.environ and all subprocesses; pass keys=[...] "
+            "naming the variables you need, or use read_dotenv() for a mapping.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        selected = mapping
+    else:
+        if isinstance(keys, str):
+            raise TypeError("keys must be an iterable of names, not a single string")
+        wanted = list(keys)
+        selected = {k: mapping[k] for k in wanted if k in mapping}
+
+    for key, value in selected.items():
+        if key not in os.environ:
+            os.environ[key] = value
+    return True
 
 
 def get_scitex_dir(direct_val: Optional[str] = None) -> Path:
-    """Get SCITEX_DIR with priority: direct → env → default.
+    """Get SCITEX_DIR with priority: direct → env → .env → default.
 
-    This is a convenience function for the most common use case.
+    The ``.env`` layer reads only ``SCITEX_DIR`` from the first existing of
+    ``cwd/.env`` and ``$HOME/.env``; ``os.environ`` is not modified.
 
     Parameters
     ----------
@@ -174,15 +208,16 @@ def get_scitex_dir(direct_val: Optional[str] = None) -> Path:
     Path
         Resolved SCITEX_DIR path
     """
-    # Try to load .env first (won't override existing env vars)
-    load_dotenv()
-
     if direct_val is not None:
         return Path(direct_val).expanduser()
 
     env_val = os.getenv("SCITEX_DIR")
     if env_val:
         return Path(env_val).expanduser()
+
+    dotenv_val = read_dotenv().get("SCITEX_DIR")
+    if dotenv_val:
+        return Path(dotenv_val).expanduser()
 
     return Path.home() / ".scitex"
 

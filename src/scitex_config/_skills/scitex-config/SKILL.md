@@ -51,7 +51,7 @@ print(p.logs, p.cache)                     # ~/.scitex/logs, ~/.scitex/cache
 cache_dir = p.resolve("cache", user_supplied)
 ```
 
-Utilities: `load_dotenv()`, `load_yaml(path)`, `get_scitex_dir()`.
+Utilities: `read_dotenv()` (dict, no side effects), `load_dotenv(keys=[...])` (explicit export), `load_yaml(path)`, `get_scitex_dir()`. Importing the package never reads `.env`.
 
 ## Ecosystem-internal API (`_ecosystem`)
 

@@ -7,6 +7,63 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-11-28
+
+### Behaviour change: no `.env` is loaded implicitly (security, #47)
+
+Importing `scitex_config` (and therefore `import scitex`) used to copy every
+key of `./.env` or `$HOME/.env`, credentials included, into `os.environ`, so
+every subprocess the process started inherited them. The chain was
+`ScitexPaths()` -> `get_scitex_dir()` -> `load_dotenv()`. `ScitexConfig()` did
+the same on construction. Since 0.4.0:
+
+- Importing the package, constructing `ScitexPaths`/`ScitexConfig`, and
+  calling `get_paths()`/`get_config()` never write to `os.environ`, and
+  importing reads no `.env` file.
+- `get_scitex_dir()` keeps its documented precedence
+  (direct -> `$SCITEX_DIR` -> `.env` -> `~/.scitex`). The `.env` layer reads
+  only `SCITEX_DIR`, and only when the function is called. `ScitexPaths`
+  resolves its base directory on first use instead of in `__init__`.
+- `ScitexConfig()` no longer reads `.env`. To use one, pass it explicitly:
+  `ScitexConfig(env=read_dotenv())`. Process env still wins. `load_yaml()`
+  accepts the same `env=` mapping.
+
+**Migration:** code that relied on `.env` values appearing in `os.environ`
+after `import scitex` must now ask for them explicitly:
+`read_dotenv(path).get("NAME")` for a lookup, or
+`load_dotenv(path, keys=["NAME"])` to export named keys.
+
+### Added
+
+- `read_dotenv(dotenv_path=None, *, walk_up=False, stop_at=None) -> dict`
+  parses `.env` file(s) with the same search order as `load_dotenv` and
+  returns a new dict. It never touches `os.environ`.
+- `load_dotenv(..., keys=[...])` exports only the named variables.
+
+### Changed
+
+- `load_dotenv()` without `keys=` still exports every variable but emits a
+  `DeprecationWarning`. `keys` given as a single string raises `TypeError`.
+- An explicit `dotenv_path` that does not exist now raises
+  `FileNotFoundError` in `load_dotenv` and `read_dotenv`. It used to return
+  `False` silently. A directory raises `IsADirectoryError`. A search with no
+  path still returns `False` (`load_dotenv`) or `{}` (`read_dotenv`) when
+  no file is found.
+
+### Fixed
+
+- Includes the 0.3.12 environment-diagnostics fix below. The v0.3.12 tag
+  was never published to PyPI because its release run failed on a runner
+  without apptainer.
+
+## [0.3.12] - 2026-11-16
+
+### Fixed
+
+- Apply loaded environment settings before emitting loader diagnostics, so a
+  fresh process honors its configured logging level from the first message.
+  Standalone parsing/loading messages, values and counts remain available.
+
 ## [0.3.11] - 2026-11-15
 
 ### Fixed

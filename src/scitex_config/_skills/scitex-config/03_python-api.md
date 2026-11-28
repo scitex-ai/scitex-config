@@ -1,7 +1,7 @@
 ---
 description: |
   [TOPIC] Python API
-  [DETAILS] Public callables — PriorityConfig, get_config, get_paths, load_dotenv, load_yaml, get_scitex_dir.
+  [DETAILS] Public callables — PriorityConfig, get_config, get_paths, read_dotenv, load_dotenv, load_yaml, get_scitex_dir.
 tags: [scitex-config-python-api]
 ---
 
@@ -14,6 +14,7 @@ from scitex_config import (
     PriorityConfig,
     get_config,
     get_paths,
+    read_dotenv,
     load_dotenv,
     load_yaml,
     get_scitex_dir,
@@ -52,9 +53,14 @@ For per-package state resolution (SciTeX-ecosystem packages), use
 
 | Callable | Purpose |
 |---|---|
-| `load_dotenv()` | Read `.env` into `os.environ` |
-| `load_yaml(path)` | Parse a YAML file (dict result) |
-| `get_scitex_dir()` | Resolve `$SCITEX_DIR` (default `~/.scitex/`) |
+| `read_dotenv(path=None, walk_up=False)` | Parse `.env` file(s) into a returned dict; `os.environ` untouched |
+| `load_dotenv(path=None, keys=[...])` | Explicit opt-in: export only the named keys into `os.environ` (process env wins) |
+| `load_yaml(path, env=None)` | Parse a YAML file (dict result) |
+| `get_scitex_dir()` | Resolve `$SCITEX_DIR`: direct → env → `SCITEX_DIR` in `.env` → `~/.scitex/` |
+
+Nothing reads a `.env` at import time. `load_dotenv` exports into every
+subprocess, so name the keys; prefer `read_dotenv()` or `ScitexConfig(env=read_dotenv())`.
+An explicit path that does not exist raises `FileNotFoundError`.
 
 ## Ecosystem-internal (`_ecosystem`)
 

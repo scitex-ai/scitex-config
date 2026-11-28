@@ -12,7 +12,9 @@ primitives usable by any Python project:
 - ``PriorityConfig`` — direct → config_dict → env → default cascade
 - ``ScitexConfig``, ``get_config``, ``load_yaml`` — YAML-based config
 - ``ScitexPaths``, ``get_paths`` — centralized path manager
-- ``load_dotenv``, ``get_scitex_dir`` — utilities
+- ``read_dotenv`` — parse ``.env`` file(s) into a returned dict (no side effects)
+- ``load_dotenv`` — explicit opt-in export of named ``.env`` keys into ``os.environ``
+- ``get_scitex_dir`` — resolve ``$SCITEX_DIR``
 - ``parse_src_file``, ``load_env_from_path``, ``load_scitex_env`` — bash-style
   ``.src``/``.env`` parsing (canonical line/value parser; ``load_dotenv`` delegates)
 
@@ -25,6 +27,11 @@ For scitex-* package authors only; **not a stable public API**::
 
 **Priority Order** (same for ``PriorityConfig`` and ``ScitexConfig``):
    direct → config (YAML/dict) → env → default
+
+**No import-time side effects** (since 0.4.0): importing this package, or
+constructing ``ScitexPaths``/``ScitexConfig``, never reads a ``.env`` file into
+``os.environ``. ``.env`` content reaches the process environment only through
+an explicit ``load_dotenv(keys=[...])`` call.
 
 Usage:
     from scitex_config import ScitexConfig, ScitexPaths, get_config, get_paths
@@ -57,7 +64,7 @@ from ._env_loader import (
     parse_src_file,
 )
 from ._paths import ScitexPaths, get_paths
-from ._PriorityConfig import PriorityConfig, get_scitex_dir, load_dotenv
+from ._PriorityConfig import PriorityConfig, get_scitex_dir, load_dotenv, read_dotenv
 from ._ScitexConfig import ScitexConfig, get_config, load_yaml
 
 __all__ = [
@@ -73,6 +80,7 @@ __all__ = [
     "PriorityConfig",
     "get_scitex_dir",
     "load_dotenv",
+    "read_dotenv",
     # .src / .env parsing
     "parse_src_file",
     "load_env_from_path",
