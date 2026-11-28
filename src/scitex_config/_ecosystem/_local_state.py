@@ -95,8 +95,17 @@ def _ensure_runtime_seeds(runtime_dir: Path) -> None:
     the layout skill (§1: 'every <pkg-short>/ root MUST contain a
     runtime/ subdirectory'). Ships exactly two files; everything else
     is gitignored by the package's own ``.gitignore``.
+
+    Any component of ``runtime_dir`` may be a symlink whose target does
+    not exist yet (e.g. ``~/.scitex/<pkg> -> ~/.scitex-state/<pkg>``
+    relocating state off a synced tree). ``Path.mkdir(parents=True)``
+    cannot create *through* such a link: it sees the link name and
+    raises ``FileExistsError``. Creating the symlink-resolved path
+    instead materialises the link's target, so the link then works.
+    Anything else that blocks the directory (a regular file, a link to a
+    file, a symlink loop, permissions) still raises.
     """
-    runtime_dir.mkdir(parents=True, exist_ok=True)
+    Path(os.path.realpath(runtime_dir)).mkdir(parents=True, exist_ok=True)
     gitkeep = runtime_dir / ".gitkeep"
     if not gitkeep.exists():
         gitkeep.write_text("")
