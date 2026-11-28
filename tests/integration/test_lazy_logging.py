@@ -37,7 +37,7 @@ PURE = [
     ("default", RESOLVER+"answer=pc.resolve('absent',default='chosen')", "chosen"),
     ("env-int", "from scitex_config import PriorityConfig\nos.environ['OWNED_LAZY_PORT']='99'\npc=PriorityConfig(env_prefix='OWNED_LAZY_')\nanswer=pc.resolve('port',type=int)", 99),
     ("parse", "from scitex_config import parse_src_file\n"+WRITE_SRC+"answer=parse_src_file(Path('vars.src'))", {"OWNED_LAZY_VALUE":"42"}),
-    ("dotenv", "from scitex_config import load_dotenv\nPath('.env').write_text('OWNED_LAZY_VALUE=42'+chr(10))\nanswer=[load_dotenv(str(Path('.env'))),os.environ.get('OWNED_LAZY_VALUE')]", [True,"42"]),
+    ("dotenv", "from scitex_config import load_dotenv\nPath('.env').write_text('OWNED_LAZY_VALUE=42'+chr(10))\nanswer=[load_dotenv(str(Path('.env')),keys=['OWNED_LAZY_VALUE']),os.environ.get('OWNED_LAZY_VALUE')]", [True,"42"]),
     ("no-src", "from scitex_config import load_scitex_env\nanswer=load_scitex_env()", 0),
 ]
 LOGGED = [

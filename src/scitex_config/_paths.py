@@ -16,14 +16,15 @@ Functionalities
 
 IO
 --
-- Reads: `$SCITEX_DIR` env var, `.env` files (via `load_dotenv`).
+- Reads: `$SCITEX_DIR` env var, then `SCITEX_DIR` from a `.env` file (via
+  `get_scitex_dir`, read-only), on first path access — never at construction.
 - Writes: creates child directories under `$SCITEX_DIR` on first access
   (`mkdir(parents=True, exist_ok=True)`).
 
 Dependencies
 ------------
 - stdlib (`os`, `pathlib`, `typing`).
-- Sibling module `._PriorityConfig` (`get_scitex_dir`, `load_dotenv`).
+- Sibling module `._PriorityConfig` (`get_scitex_dir`).
 
 Usage
 -----
@@ -84,8 +85,19 @@ class ScitexPaths:
         base_dir : str, optional
             Explicit base directory. If None, uses SCITEX_DIR env var
             or falls back to ~/.scitex.
+
+        The base directory is resolved on first use, not here, so creating
+        an instance (e.g. at import time) reads no environment or ``.env``.
         """
-        self._base_dir = get_scitex_dir(base_dir)
+        self._requested_base = base_dir
+        self._resolved_base: Optional[Path] = None
+
+    @property
+    def _base_dir(self) -> Path:
+        """Resolved base directory (direct → env → .env → default), cached."""
+        if self._resolved_base is None:
+            self._resolved_base = get_scitex_dir(self._requested_base)
+        return self._resolved_base
 
     @property
     def base(self) -> Path:

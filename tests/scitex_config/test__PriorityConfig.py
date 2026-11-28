@@ -234,12 +234,14 @@ class TestLoadDotenv:
         # Assert
         assert os.environ.get("TEST_DOTENV_VAR") == "explicit_value"
 
-    def test_load_dotenv_returns_false_for_nonexistent_path(self) -> None:
+    def test_load_dotenv_raises_for_nonexistent_explicit_path(self) -> None:
         # Arrange
+        missing = "/nonexistent/path/.env"
         # Act
-        result = load_dotenv("/nonexistent/path/.env")
+        call = lambda: load_dotenv(missing)  # noqa: E731
         # Assert
-        assert result is False
+        with pytest.raises(FileNotFoundError):
+            call()
 
     def test_load_dotenv_skips_comment_lines_when_parsing(
         self, tmp_path: Path, env_var_guard: None
