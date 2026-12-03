@@ -12,7 +12,7 @@ Functionalities
 - `PriorityConfig.resolve()` — precedence cascade `direct → config_dict → env → default`.
 - `read_dotenv()` — parse `.env` file(s) into a returned mapping; never touches `os.environ`.
 - `load_dotenv()` — explicit opt-in: copy the named keys of a `.env` mapping into `os.environ`.
-- `get_scitex_dir()` — resolve `$SCITEX_DIR` (direct → env → `.env` → `~/.scitex`).
+- `get_scitex_dir()` — resolve `$SCITEX_DIR` (direct → env → `~/.scitex`); reads no `.env`.
 
 IO
 --
@@ -193,10 +193,11 @@ def load_dotenv(
 
 
 def get_scitex_dir(direct_val: Optional[str] = None) -> Path:
-    """Get SCITEX_DIR with priority: direct → env → .env → default.
+    """Get SCITEX_DIR with priority: direct → env → default.
 
-    The ``.env`` layer reads only ``SCITEX_DIR`` from the first existing of
-    ``cwd/.env`` and ``$HOME/.env``; ``os.environ`` is not modified.
+    No ``.env`` file is read (since 0.4.2): SciTeX packages take settings from
+    the process environment or from ``{~,<project-root>}/.scitex/``, never from
+    ``.env``. Export ``SCITEX_DIR`` in the shell to move the state root.
 
     Parameters
     ----------
@@ -214,10 +215,6 @@ def get_scitex_dir(direct_val: Optional[str] = None) -> Path:
     env_val = os.getenv("SCITEX_DIR")
     if env_val:
         return Path(env_val).expanduser()
-
-    dotenv_val = read_dotenv().get("SCITEX_DIR")
-    if dotenv_val:
-        return Path(dotenv_val).expanduser()
 
     return Path.home() / ".scitex"
 

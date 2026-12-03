@@ -7,6 +7,20 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-03
+
+### Behaviour change: `get_scitex_dir()` no longer reads `.env`
+
+SciTeX packages do not read `.env` files (operator ruling, 2026-12-02).
+Settings come from the process environment or from
+`{~,<project-root>}/.scitex/`. 0.4.0 kept one exception: `get_scitex_dir()`
+(and so `ScitexPaths`/`get_paths()`) read `SCITEX_DIR` from `./.env` or
+`$HOME/.env` when the variable was not exported. That layer is gone; the
+precedence is now direct value -> `$SCITEX_DIR` -> `~/.scitex`. If you set
+`SCITEX_DIR` only in a `.env`, export it in your shell instead.
+`read_dotenv()` and `load_dotenv(keys=[...])` stay as explicit helpers for
+your own scripts.
+
 ## [0.4.1] - 2026-11-28
 
 ### Fixed
