@@ -16,8 +16,8 @@ Functionalities
 
 IO
 --
-- Reads: `$SCITEX_DIR` env var, then `SCITEX_DIR` from a `.env` file (via
-  `get_scitex_dir`, read-only), on first path access — never at construction.
+- Reads: the `$SCITEX_DIR` env var (via `get_scitex_dir`) on first path
+  access — never at construction. No `.env` file is read.
 - Writes: creates child directories under `$SCITEX_DIR` on first access
   (`mkdir(parents=True, exist_ok=True)`).
 
@@ -54,7 +54,7 @@ class ScitexPaths:
     """Centralized path manager for SciTeX directories.
 
     All paths are derived from SCITEX_DIR (default: ~/.scitex).
-    Priority: direct_val → SCITEX_DIR env → .env file → default
+    Priority: direct_val → SCITEX_DIR env → default (no .env is read)
 
     Directory Structure:
         $SCITEX_DIR/

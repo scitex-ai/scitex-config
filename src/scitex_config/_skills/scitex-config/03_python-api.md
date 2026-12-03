@@ -56,7 +56,7 @@ For per-package state resolution (SciTeX-ecosystem packages), use
 | `read_dotenv(path=None, walk_up=False)` | Parse `.env` file(s) into a returned dict; `os.environ` untouched |
 | `load_dotenv(path=None, keys=[...])` | Explicit opt-in: export only the named keys into `os.environ` (process env wins) |
 | `load_yaml(path, env=None)` | Parse a YAML file (dict result) |
-| `get_scitex_dir()` | Resolve `$SCITEX_DIR`: direct → env → `SCITEX_DIR` in `.env` → `~/.scitex/` |
+| `get_scitex_dir()` | Resolve `$SCITEX_DIR`: direct → env → `~/.scitex/` (no `.env` is read) |
 
 Nothing reads a `.env` at import time. `load_dotenv` exports into every
 subprocess, so name the keys; prefer `read_dotenv()` or `ScitexConfig(env=read_dotenv())`.
