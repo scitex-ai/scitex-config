@@ -113,6 +113,7 @@ after_import = dict(os.environ)
 
 base = str(get_paths().base)
 after_base = dict(os.environ)
+opens_on_base = dotenv_opens[len(opens_during_import):]
 
 child = subprocess.run(
     [sys.executable, "-c", "import json, os; print(json.dumps(sorted(os.environ)))"],
@@ -123,6 +124,7 @@ print(json.dumps({
     "added_on_import": sorted(set(after_import) - set(before)),
     "changed_on_import": sorted(k for k in before if after_import.get(k) != before[k]),
     "added_on_base": sorted(set(after_base) - set(before)),
+    "opens_on_base": opens_on_base,
     "base": base,
     "child_keys": json.loads(child.stdout),
 }))
@@ -151,7 +153,7 @@ def import_report(tmp_path_factory: pytest.TempPathFactory) -> dict:
     if result.returncode != 0:
         raise RuntimeError(f"import probe failed:\n{result.stderr}")
     report = json.loads(result.stdout.strip().splitlines()[-1])
-    report["expected_base"] = str(paths["scitex_dir"])
+    report["expected_base"] = str(paths["home"] / ".scitex")
     return report
 
 
@@ -184,13 +186,22 @@ class TestImportHasNoEnvSideEffects:
         # Assert
         assert count == 0, changed
 
-    def test_scitex_dir_comes_from_dotenv(self, import_report: dict) -> None:
+    def test_scitex_dir_ignores_dotenv(self, import_report: dict) -> None:
+        """SCITEX_DIR in $HOME/.env is ignored; the default ~/.scitex is used."""
         # Arrange
         expected = import_report["expected_base"]
         # Act
         base = import_report["base"]
         # Assert
         assert base == expected
+
+    def test_resolving_base_opens_no_dotenv_file(self, import_report: dict) -> None:
+        # Arrange
+        opens = import_report["opens_on_base"]
+        # Act
+        count = len(opens)
+        # Assert
+        assert count == 0, opens
 
     def test_resolving_base_exports_nothing(self, import_report: dict) -> None:
         # Arrange
@@ -361,11 +372,11 @@ class TestLoadDotenvIsExplicitAndScoped:
 class TestResolversDoNotMutateEnviron:
     """get_scitex_dir / ScitexPaths / ScitexConfig read without exporting."""
 
-    def test_get_scitex_dir_uses_dotenv_value(
+    def test_get_scitex_dir_ignores_dotenv_value(
         self, inside_fake_home: Dict[str, Path]
     ) -> None:
         # Arrange
-        expected = inside_fake_home["scitex_dir"]
+        expected = inside_fake_home["home"] / ".scitex"
         # Act
         result = get_scitex_dir()
         # Assert
