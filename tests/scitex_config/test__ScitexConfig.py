@@ -295,6 +295,16 @@ class TestScitexConfigResolve:
         # Assert
         assert result == "fallback_value"
 
+    def test_resolve_uses_custom_env_prefix(self, env_var_guard: dict) -> None:
+        # Arrange
+        os.environ["CUSTOM_PLANETS_MAX_LIGHT_YEARS"] = "50"
+        os.environ["SCITEX_PLANETS_MAX_LIGHT_YEARS"] = "3000"
+        config = ScitexConfig(env_prefix="CUSTOM_")
+        # Act
+        result = config.resolve("planets.max_light_years", default=100, type=int)
+        # Assert
+        assert result == 50
+
     def test_resolve_env_var_converted_to_int_value(self, env_var_guard: dict) -> None:
         # Arrange
         os.environ["SCITEX_INT_VAL"] = "42"

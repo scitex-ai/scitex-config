@@ -257,7 +257,7 @@ class ScitexConfig:
 
         # Then check environment variable
         normalized_key = key.replace(".", "_")
-        env_key = f"SCITEX_{normalized_key.upper()}"
+        env_key = f"{self._priority_config.env_prefix}{normalized_key.upper()}"
         env_val = os.environ.get(env_key) or self._env.get(env_key)
         if env_val:
             return self._convert_type(env_val, type)
