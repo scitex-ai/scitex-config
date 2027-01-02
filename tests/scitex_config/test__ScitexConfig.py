@@ -295,6 +295,31 @@ class TestScitexConfigResolve:
         # Assert
         assert result == "fallback_value"
 
+    def test_resolve_uses_custom_env_prefix(self, env_var_guard: dict) -> None:
+        # Arrange
+        os.environ["CUSTOM_PLANETS_MAX_LIGHT_YEARS"] = "50"
+        os.environ["SCITEX_PLANETS_MAX_LIGHT_YEARS"] = "3000"
+        config = ScitexConfig(env_prefix="CUSTOM_")
+        # Act
+        result = config.resolve("planets.max_light_years", default=100, type=int)
+        # Assert
+        assert result == 50
+
+    def test_print_reports_the_resolved_yaml_value(
+        self, tmp_path: Path, capsys
+    ) -> None:
+        # Arrange
+        path = _write_yaml(tmp_path, "planets:\n  max_light_years: 3000\n")
+        config = ScitexConfig(config_path=path)
+        config.resolve("planets.max_light_years")
+        # Act
+        config.print()
+        # Assert
+        assert (
+            f"planets.max_light_years = {'3000':<20} (config_dict)"
+            in capsys.readouterr().out
+        )
+
     def test_resolve_env_var_converted_to_int_value(self, env_var_guard: dict) -> None:
         # Arrange
         os.environ["SCITEX_INT_VAL"] = "42"

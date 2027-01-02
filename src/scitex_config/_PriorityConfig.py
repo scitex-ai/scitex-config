@@ -33,6 +33,7 @@ the Scholar module's CascadeConfig pattern.
 
 import os
 import warnings
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Type, Union
 
@@ -306,7 +307,7 @@ class PriorityConfig:
         type : Type
             Type conversion (str, int, float, bool, list)
         mask : bool, optional
-            Override automatic masking of sensitive values
+            Retained for compatibility. Reports always mask sensitive values.
 
         Returns
         -------
@@ -335,12 +336,23 @@ class PriorityConfig:
             source = "default"
             final_value = default
 
-        if mask is False:
-            should_mask = False
-        else:
-            should_mask = self._is_sensitive(key)
+        self._record_resolution(key, source, final_value, type)
+        return final_value
 
-        display_value = self._mask_value(final_value) if should_mask else final_value
+    def _record_resolution(
+        self,
+        key: str,
+        source: str,
+        final_value: Any,
+        type: Type,
+    ) -> None:
+        if self._is_sensitive(key):
+            display_value = self._mask_value(final_value)
+        else:
+            try:
+                display_value = self._redact_nested(final_value, set())
+            except RecursionError:
+                display_value = "****"
 
         self.resolution_log.append(
             {
@@ -350,8 +362,6 @@ class PriorityConfig:
                 "type": type.__name__,
             }
         )
-
-        return final_value
 
     def print_resolutions(self) -> None:
         """Print how each config was resolved."""
@@ -365,7 +375,9 @@ class PriorityConfig:
         plain.emit("Configuration Resolution Log:")
         plain.emit("-" * 50)
         for entry in self.resolution_log:
-            plain.emit(f"{entry['key']:<20} = {entry['value']!s:<20} ({entry['source']})")
+            plain.emit(
+                f"{entry['key']:<20} = {entry['value']!s:<20} ({entry['source']})"
+            )
 
     def clear_log(self) -> None:
         """Clear resolution log."""
@@ -388,10 +400,36 @@ class PriorityConfig:
         key_upper = key.upper()
         return any(expr in key_upper for expr in self.SENSITIVE_EXPRESSIONS)
 
-    def _mask_value(self, value: Any) -> str:
+    def _redact_nested(self, value: Any, ancestors: set[int]) -> Any:
+        """Build a report copy of containers, masking values by key."""
+        if not isinstance(value, (Mapping, Sequence)) or isinstance(
+            value, (str, bytes, bytearray, memoryview, range)
+        ):
+            return value
+
+        identity = id(value)
+        if identity in ancestors:
+            return "<recursive>"
+        ancestors.add(identity)
+        try:
+            if isinstance(value, Mapping):
+                return {
+                    key: "****"
+                    if isinstance(key, str) and self._is_sensitive(key)
+                    else self._redact_nested(item, ancestors)
+                    for key, item in value.items()
+                }
+            items = [self._redact_nested(item, ancestors) for item in value]
+            return tuple(items) if isinstance(value, tuple) else items
+        finally:
+            ancestors.remove(identity)
+
+    def _mask_value(self, value: Any) -> Optional[str]:
         """Mask sensitive values for display."""
         if value is None:
             return None
+        if not isinstance(value, (str, bytes, int, float)):
+            return "****"
         value_str = str(value)
         if len(value_str) <= 4:
             return "****"

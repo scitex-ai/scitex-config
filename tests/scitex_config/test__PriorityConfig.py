@@ -192,14 +192,14 @@ class TestPriorityConfigSensitiveValues:
         # Assert
         assert log_entry["value"] != "secret123"
 
-    def test_mask_false_disables_sensitive_masking(self) -> None:
+    def test_mask_false_cannot_expose_sensitive_values(self) -> None:
         # Arrange
         config = PriorityConfig(config_dict={"api_key": "secret123"})
         # Act
         config.resolve("api_key", default="", mask=False)
         log_entry = config.resolution_log[0]
         # Assert
-        assert log_entry["value"] == "secret123"
+        assert log_entry["value"] == "se*****23"
 
 
 # ----------------------------------------------------------------------------

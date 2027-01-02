@@ -1,10 +1,11 @@
 """Resolution reports accept the same values as the dictionary resolver."""
 
 from copy import deepcopy
+from operator import attrgetter
 
 import pytest
 
-from scitex_config import PriorityConfig
+from scitex_config import PriorityConfig, ScitexConfig
 
 
 CASES = [
@@ -74,3 +75,45 @@ def test_empty_resolution_report_keeps_its_message(capsys):
     captured = capsys.readouterr()
     # Assert
     assert (captured.out, captured.err) == ("No configurations resolved yet\n", "")
+
+@pytest.mark.parametrize(
+    "resolver, show_report, get_log, options",
+    [
+        pytest.param(
+            PriorityConfig,
+            PriorityConfig.print_resolutions,
+            attrgetter("resolution_log"),
+            {"mask": False},
+            id="dictionary",
+        ),
+        pytest.param(
+            ScitexConfig,
+            ScitexConfig.print,
+            attrgetter("_priority_config.resolution_log"),
+            {},
+            id="yaml",
+        ),
+    ],
+)
+@pytest.mark.parametrize("source", ["direct_val", "default"])
+def test_nested_credentials_are_masked_before_report_output(
+    resolver, show_report, get_log, options, source, capsys
+):
+    # Arrange
+    invented = "invented-nested-value"
+    value = {"nodes": [{"connection": ({"PaSsWoRd": invented, "port": 443},)}]}
+    expected = {"nodes": [{"connection": ({"PaSsWoRd": "****", "port": 443},)}]}
+    config = resolver()
+    # Act
+    resolved = config.resolve("cluster", **{source: value}, **options)
+    show_report(config)
+    logged = get_log(config)[-1]["value"]
+    report = capsys.readouterr().out
+    # Assert
+    assert (
+        resolved is value,
+        value["nodes"][0]["connection"][0]["PaSsWoRd"],
+        logged,
+        str(expected) in report,
+        invented in report,
+    ) == (True, invented, expected, True, False)
