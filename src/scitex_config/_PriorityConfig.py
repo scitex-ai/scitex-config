@@ -335,6 +335,17 @@ class PriorityConfig:
             source = "default"
             final_value = default
 
+        self._record_resolution(key, source, final_value, type, mask)
+        return final_value
+
+    def _record_resolution(
+        self,
+        key: str,
+        source: str,
+        final_value: Any,
+        type: Type,
+        mask: Optional[bool] = None,
+    ) -> None:
         if mask is False:
             should_mask = False
         else:
@@ -350,8 +361,6 @@ class PriorityConfig:
                 "type": type.__name__,
             }
         )
-
-        return final_value
 
     def print_resolutions(self) -> None:
         """Print how each config was resolved."""

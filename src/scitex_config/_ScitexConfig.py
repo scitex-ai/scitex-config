@@ -245,24 +245,21 @@ class ScitexConfig:
         Any
             Resolved value
         """
-        # Priority: direct → config → env → default
-        # (Same as Scholar's CascadeConfig pattern)
         if direct_val is not None:
-            return direct_val
+            source, value = "direct", direct_val
+        elif (config_val := self._flat_config.get(key)) is not None:
+            source, value = "config_dict", config_val
+        else:
+            normalized_key = key.replace(".", "_")
+            env_key = f"{self._priority_config.env_prefix}{normalized_key.upper()}"
+            env_val = os.environ.get(env_key) or self._env.get(env_key)
+            if env_val:
+                source, value = f"env:{env_key}", self._convert_type(env_val, type)
+            else:
+                source, value = "default", default
 
-        # Config (YAML) takes priority over env
-        config_val = self._flat_config.get(key)
-        if config_val is not None:
-            return config_val
-
-        # Then check environment variable
-        normalized_key = key.replace(".", "_")
-        env_key = f"{self._priority_config.env_prefix}{normalized_key.upper()}"
-        env_val = os.environ.get(env_key) or self._env.get(env_key)
-        if env_val:
-            return self._convert_type(env_val, type)
-
-        return default
+        self._priority_config._record_resolution(key, source, value, type)
+        return value
 
     def _convert_type(self, value: str, type: Type) -> Any:
         """Convert string value to specified type."""
